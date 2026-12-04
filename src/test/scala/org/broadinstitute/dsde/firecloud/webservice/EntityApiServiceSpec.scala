@@ -85,6 +85,30 @@ class EntityApiServiceSpec extends BaseServiceSpec with EntityApiService with Sp
         }
     }
 
+    "when calling POST on import/validate" - {
+      val validatePath = "/api/import/validate"
+
+      "OK is returned with the URL that was checked" in
+        Post(validatePath, AsyncImportRequest("https://good.example.com/manifest.json", "pfbmanifest")) ~>
+        dummyUserIdHeaders("1234") ~> sealRoute(entityRoutes) ~> check {
+          status should be(OK)
+          responseAs[ImportValidationResponse] shouldBe
+            ImportValidationResponse("https://good.example.com/manifest.json")
+        }
+
+      "BadRequest is returned when cWDS rejects the URL" in
+        Post(validatePath, AsyncImportRequest("https://bad.request.example.com/manifest.json", "pfbmanifest")) ~>
+        dummyUserIdHeaders("1234") ~> sealRoute(entityRoutes) ~> check {
+          status should be(BadRequest)
+        }
+
+      "BadRequest is returned when the body has no filetype" in
+        Post(validatePath, PFBImportRequest("https://good.example.com/manifest.json")) ~>
+        dummyUserIdHeaders("1234") ~> sealRoute(entityRoutes) ~> check {
+          status should be(BadRequest)
+        }
+    }
+
     "when calling POST on copy entities in an unknown workspace" - {
       "NotFound response is returned with an ErrorReport" in
         Post(invalidFireCloudEntitiesCopyPath, validEntityCopy) ~> dummyUserIdHeaders("1234") ~> sealRoute(

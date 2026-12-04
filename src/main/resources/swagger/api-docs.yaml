@@ -3472,6 +3472,42 @@ paths:
           description: Internal Error
           content: {}
       x-passthrough: false
+  /api/import/validate:
+    post:
+      tags:
+        - Entities
+      summary: Check an import URL before choosing a workspace
+      description: |
+        Only checks an import URL, no workspace required. URL checks include: absolute, https, allowed host or source, reachable. 
+        For filetype 'pfbmanifest', the manifest JSON the URL points at is also read, and must list at least one PFB URL.
+      operationId: validateImport
+      requestBody:
+        description: JSON object containing the URL to check and its filetype
+        content:
+          'application/json':
+            schema:
+              $ref: '#/components/schemas/ImportRequest'
+        required: true
+      responses:
+        200:
+          description: The URL (and, for pfbmanifest, the manifest) is valid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportValidationResponse'
+        400:
+          description: |
+            The filetype or URL is missing, the URL is not allowed or not reachable, or (for pfbmanifest) the
+            manifest cannot be read or lists no PFB URLs. The response says which.
+          content: {}
+        401:
+          description: Unauthorized
+          content: {}
+        500:
+          description: Internal Error
+          content: {}
+      x-passthrough: false
+      x-codegen-request-body-name: importRequest
   /api/workspaces/{workspaceNamespace}/{workspaceName}/importJob:
     get:
       tags:
@@ -7350,7 +7386,7 @@ components:
       properties:
         filetype:
           type: string
-          description: "'pfb' or 'tdrexport'; the type of import to perform"
+          description: "'pfb', 'tdrexport' or 'pfbmanifest' (a manifest JSON listing several PFB files); the type of import to perform"
         url:
           type: string
           description: link to publically accessible file to import
@@ -7360,6 +7396,14 @@ components:
             tdrSyncPermissions:
               type: boolean
               description: optional parameter for permissions to sync for tdr snapshots
+    ImportValidationResponse:
+      required:
+        - url
+      type: object
+      properties:
+        url:
+          type: string
+          description: the URL that was checked
     ImportResponse:
       required:
         - jobId

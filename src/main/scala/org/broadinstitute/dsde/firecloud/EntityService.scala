@@ -345,6 +345,24 @@ class EntityService(rawlsDAO: RawlsDAO,
     }
   }
 
+  /**
+   * Check an import URL with cWDS before the user picks a workspace (POST /api/import/validate).
+   * For "pfbmanifest", cWDS also checks the manifest for at least one PFB. No workspace required.
+   * A cWDS 400 comes back as a 400 that keeps cWDS's reason.
+   */
+  def validateImport(importRequest: AsyncImportRequest, userInfo: UserInfo): Future[PerRequestMessage] = {
+    // validate that filetype exists in the importRequest, as importJob does
+    if (importRequest.filetype.isEmpty)
+      throw new FireCloudExceptionWithErrorReport(ErrorReport(BadRequest, "filetype must be specified"))
+
+    Future {
+      val validated = cwdsDAO.validateImportV1(importRequest)(userInfo)
+      RequestComplete(OK, ImportValidationResponse(url = validated.getUrl.toString))
+    } recover { case apiEx: ApiException =>
+      throw wrapCwdsException(apiEx)
+    }
+  }
+
   def listJobs(workspaceNamespace: String,
                workspaceName: String,
                runningOnly: Boolean,

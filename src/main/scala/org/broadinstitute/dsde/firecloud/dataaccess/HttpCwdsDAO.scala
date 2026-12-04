@@ -6,7 +6,7 @@ import org.broadinstitute.dsde.firecloud.dataaccess.HttpCwdsDAO.commonHttpClient
 import org.broadinstitute.dsde.firecloud.model.{AsyncImportRequest, CwdsListResponse, UserInfo}
 import org.databiosphere.workspacedata.api.{ImportApi, JobApi}
 import org.databiosphere.workspacedata.client.ApiClient
-import org.databiosphere.workspacedata.model.{GenericJob, ImportRequest}
+import org.databiosphere.workspacedata.model.{GenericJob, ImportRequest, ValidateImportResponse}
 import org.databiosphere.workspacedata.model.GenericJob.StatusEnum._
 
 import java.net.URI
@@ -38,7 +38,8 @@ class HttpCwdsDAO(enabled: Boolean, supportedFormats: List[String]) extends Cwds
   final private val TYPE_TRANSLATION: Map[String, ImportRequest.TypeEnum] = Map(
     "pfb" -> ImportRequest.TypeEnum.PFB,
     "tdrexport" -> ImportRequest.TypeEnum.TDRMANIFEST,
-    "rawlsjson" -> ImportRequest.TypeEnum.RAWLSJSON
+    "rawlsjson" -> ImportRequest.TypeEnum.RAWLSJSON,
+    "pfbmanifest" -> ImportRequest.TypeEnum.PFBMANIFEST
   )
 
   override def isEnabled: Boolean = enabled
@@ -77,6 +78,15 @@ class HttpCwdsDAO(enabled: Boolean, supportedFormats: List[String]) extends Cwds
     importApi.setApiClient(getApiClient(userInfo.accessToken.token))
 
     importApi.importV1(toCwdsImportRequest(asyncImportRequest), UUID.fromString(workspaceId))
+  }
+
+  override def validateImportV1(asyncImportRequest: AsyncImportRequest)(implicit
+    userInfo: UserInfo
+  ): ValidateImportResponse = {
+    val importApi: ImportApi = new ImportApi()
+    importApi.setApiClient(getApiClient(userInfo.accessToken.token))
+
+    importApi.preprocessValidationV1(toCwdsImportRequest(asyncImportRequest))
   }
 
   protected[dataaccess] def toCwdsImportRequest(asyncImportRequest: AsyncImportRequest): ImportRequest = {

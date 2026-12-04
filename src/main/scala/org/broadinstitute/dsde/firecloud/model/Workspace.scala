@@ -36,6 +36,9 @@ case class AsyncImportRequest(url: String, filetype: String, options: Option[Imp
 // the response payload received by users from Orchestration for async PFB/TSV/TDR snapshot imports
 case class AsyncImportResponse(url: String, jobId: String, workspace: WorkspaceName)
 
+// response from POST /api/import/validate: the URL cWDS checked
+case class ImportValidationResponse(url: String)
+
 // the response payload received by Orchestration from cWDS
 case class CwdsResponse(jobId: String, status: String, message: Option[String])
 

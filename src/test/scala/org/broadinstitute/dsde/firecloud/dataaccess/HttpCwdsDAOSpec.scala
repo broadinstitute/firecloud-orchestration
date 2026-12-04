@@ -113,6 +113,9 @@ class HttpCwdsDAOSpec extends AnyFreeSpec with Matchers {
       "input (rawlsjson) should translate to RAWLSJSON" in {
         cwdsDao.toCwdsImportType("rawlsjson") shouldBe ImportRequest.TypeEnum.RAWLSJSON
       }
+      "input (pfbmanifest) should translate to PFBMANIFEST" in {
+        cwdsDao.toCwdsImportType("pfbmanifest") shouldBe ImportRequest.TypeEnum.PFBMANIFEST
+      }
       "other input should throw" in {
         a[FireCloudException] should be thrownBy cwdsDao.toCwdsImportType("something-else")
       }

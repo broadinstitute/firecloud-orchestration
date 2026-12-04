@@ -1,13 +1,19 @@
 package org.broadinstitute.dsde.firecloud.dataaccess
 
 import akka.http.scaladsl.model.StatusCodes.{BadRequest, EnhanceYourCalm, Forbidden, UnavailableForLegalReasons}
-import org.broadinstitute.dsde.firecloud.dataaccess.LegacyFileTypes.{FILETYPE_PFB, FILETYPE_RAWLS, FILETYPE_TDR}
+import org.broadinstitute.dsde.firecloud.dataaccess.LegacyFileTypes.{
+  FILETYPE_PFB,
+  FILETYPE_PFBMANIFEST,
+  FILETYPE_RAWLS,
+  FILETYPE_TDR
+}
 import org.broadinstitute.dsde.firecloud.model.{AsyncImportRequest, CwdsListResponse, UserInfo}
 import org.broadinstitute.dsde.rawls.model.ErrorReportSource
 import org.databiosphere.workspacedata.client.ApiException
-import org.databiosphere.workspacedata.model.GenericJob
+import org.databiosphere.workspacedata.model.{GenericJob, ValidateImportResponse}
 import org.databiosphere.workspacedata.model.GenericJob.{JobTypeEnum, StatusEnum}
 
+import java.net.URI
 import java.time.OffsetDateTime
 import java.util.UUID
 
@@ -32,7 +38,7 @@ class MockCwdsDAO(
     importRequest: AsyncImportRequest
   )(implicit userInfo: UserInfo): GenericJob =
     importRequest.filetype match {
-      case FILETYPE_PFB | FILETYPE_TDR | FILETYPE_RAWLS =>
+      case FILETYPE_PFB | FILETYPE_TDR | FILETYPE_RAWLS | FILETYPE_PFBMANIFEST =>
         if (importRequest.url.contains("forbidden"))
           throw new ApiException(
             Forbidden.intValue,
@@ -55,6 +61,17 @@ class MockCwdsDAO(
             "enhance your calm"
           )
       case _ => ???
+    }
+
+  override def validateImportV1(importRequest: AsyncImportRequest)(implicit
+    userInfo: UserInfo
+  ): ValidateImportResponse =
+    if (importRequest.url.contains("bad.request"))
+      throw new ApiException(BadRequest.intValue, "Bad request as reported by cwds")
+    else {
+      val response = new ValidateImportResponse
+      response.setUrl(URI.create(importRequest.url))
+      response
     }
 
   private def makeJob(
