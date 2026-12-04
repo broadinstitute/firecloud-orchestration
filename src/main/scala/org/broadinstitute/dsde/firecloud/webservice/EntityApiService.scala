@@ -26,46 +26,58 @@ trait EntityApiService
 
   def entityRoutes: Route =
     pathPrefix("api") {
-      pathPrefix("workspaces" / Segment / Segment) { (workspaceNamespace, workspaceName) =>
-        val baseRawlsEntitiesUrl = FireCloudConfig.Rawls.entityPathFromWorkspace(workspaceNamespace, workspaceName)
-        path("entities_with_type") {
-          get {
-            requireUserInfo() { userInfo =>
-              // TODO: the model schema doesn't matter for this one. Ideally, make it Optional
+      // check an import URL before a workspace is chosen
+      path("import" / "validate") {
+        post {
+          requireUserInfo() { userInfo =>
+            entity(as[AsyncImportRequest]) { importRequest =>
               complete {
-                entityServiceConstructor(FlexibleModelSchema).getEntitiesWithType(workspaceNamespace,
-                                                                                  workspaceName,
-                                                                                  userInfo
-                )
+                entityServiceConstructor(FlexibleModelSchema).validateImport(importRequest, userInfo)
               }
             }
           }
-        } ~
-          pathPrefix("entities") {
-            path("copy") {
-              post {
-                requireUserInfo() { userInfo =>
-                  parameter(Symbol("linkExistingEntities").?) { linkExistingEntities =>
-                    entity(as[EntityCopyWithoutDestinationDefinition]) { copyRequest =>
-                      val linkExistingEntitiesBool =
-                        Try(linkExistingEntities.getOrElse("false").toBoolean).getOrElse(false)
-                      val copyMethodConfig = new EntityCopyDefinition(
-                        sourceWorkspace = copyRequest.sourceWorkspace,
-                        destinationWorkspace = WorkspaceName(workspaceNamespace, workspaceName),
-                        entityType = copyRequest.entityType,
-                        entityNames = copyRequest.entityNames
-                      )
-                      val extReq = Post(FireCloudConfig.Rawls.workspacesEntitiesCopyUrl(linkExistingEntitiesBool),
-                                        copyMethodConfig
-                      )
+        }
+      } ~
+        pathPrefix("workspaces" / Segment / Segment) { (workspaceNamespace, workspaceName) =>
+          val baseRawlsEntitiesUrl = FireCloudConfig.Rawls.entityPathFromWorkspace(workspaceNamespace, workspaceName)
+          path("entities_with_type") {
+            get {
+              requireUserInfo() { userInfo =>
+                // TODO: the model schema doesn't matter for this one. Ideally, make it Optional
+                complete {
+                  entityServiceConstructor(FlexibleModelSchema).getEntitiesWithType(workspaceNamespace,
+                                                                                    workspaceName,
+                                                                                    userInfo
+                  )
+                }
+              }
+            }
+          } ~
+            pathPrefix("entities") {
+              path("copy") {
+                post {
+                  requireUserInfo() { userInfo =>
+                    parameter(Symbol("linkExistingEntities").?) { linkExistingEntities =>
+                      entity(as[EntityCopyWithoutDestinationDefinition]) { copyRequest =>
+                        val linkExistingEntitiesBool =
+                          Try(linkExistingEntities.getOrElse("false").toBoolean).getOrElse(false)
+                        val copyMethodConfig = new EntityCopyDefinition(
+                          sourceWorkspace = copyRequest.sourceWorkspace,
+                          destinationWorkspace = WorkspaceName(workspaceNamespace, workspaceName),
+                          entityType = copyRequest.entityType,
+                          entityNames = copyRequest.entityNames
+                        )
+                        val extReq = Post(FireCloudConfig.Rawls.workspacesEntitiesCopyUrl(linkExistingEntitiesBool),
+                                          copyMethodConfig
+                        )
 
-                      complete(userAuthedRequest(extReq)(userInfo))
+                        complete(userAuthedRequest(extReq)(userInfo))
+                      }
                     }
                   }
                 }
               }
             }
-          }
-      }
+        }
     }
 }

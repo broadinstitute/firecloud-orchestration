@@ -15,6 +15,7 @@ import org.broadinstitute.dsde.firecloud.model.{
   EntityUpdateDefinition,
   FirecloudModelSchema,
   ImportOptions,
+  ImportValidationResponse,
   ModelSchema,
   RequestCompleteWithErrorReport,
   UserInfo,
@@ -25,7 +26,7 @@ import org.broadinstitute.dsde.firecloud.service.{BaseServiceSpec, PerRequest}
 import org.broadinstitute.dsde.rawls.model.{ErrorReport, ErrorReportSource, WorkspaceName}
 import org.broadinstitute.dsde.workbench.model.google.{GcsBucketName, GcsObjectName, GcsPath}
 import org.databiosphere.workspacedata.client.ApiException
-import org.databiosphere.workspacedata.model.GenericJob
+import org.databiosphere.workspacedata.model.{GenericJob, ValidateImportResponse}
 import org.databiosphere.workspacedata.model.GenericJob.StatusEnum
 import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.{doThrow, never, times, verify, when}
@@ -35,6 +36,7 @@ import org.scalatest.BeforeAndAfterEach
 import org.scalatest.concurrent.ScalaFutures
 import org.scalatestplus.mockito.MockitoSugar.{mock => mockito}
 
+import java.net.URI
 import java.util.UUID
 import java.util.zip.ZipFile
 import scala.concurrent.ExecutionContext.Implicits._
@@ -279,6 +281,8 @@ class EntityServiceSpec extends BaseServiceSpec with BeforeAndAfterEach {
       importJobTestImpl(importFiletype = "pfb")
     "should send rawlsjson to cWDS" in
       importJobTestImpl(importFiletype = "rawlsjson")
+    "should send pfbmanifest to cWDS" in
+      importJobTestImpl(importFiletype = "pfbmanifest")
 
     def importJobTestImpl(importFiletype: String) = {
       // set up mocks
@@ -312,6 +316,79 @@ class EntityServiceSpec extends BaseServiceSpec with BeforeAndAfterEach {
         .getWorkspaceId(any[String], any[String])(any[UserInfo])
     }
 
+  }
+
+  "EntityService.validateImport" - {
+    "should return the URL cWDS checked, without looking up a workspace" in {
+      // set up mocks
+      val cwdsDAO = mockito[MockCwdsDAO]
+      val rawlsDAO = mockito[MockRawlsDAO]
+      val manifestUrl = "https://example.com/manifest.json"
+      val validated = new ValidateImportResponse
+      validated.setUrl(URI.create(manifestUrl))
+      when(cwdsDAO.validateImportV1(any[AsyncImportRequest])(any[UserInfo])).thenReturn(validated)
+
+      val entityService = getEntityService(cwdsDAO = cwdsDAO, rawlsDAO = rawlsDAO)
+      val input = AsyncImportRequest(url = manifestUrl, filetype = "pfbmanifest")
+
+      val response = entityService.validateImport(input, dummyUserInfo("token")).futureValue
+
+      response shouldBe RequestComplete(StatusCodes.OK, ImportValidationResponse(manifestUrl))
+      // the request reached cWDS unchanged
+      verify(cwdsDAO, times(1)).validateImportV1(ArgumentMatchers.eq(input))(any[UserInfo])
+      // no workspace is involved
+      verify(rawlsDAO, never()).getWorkspaceId(any[String], any[String])(any[UserInfo])
+    }
+
+    "should keep cWDS's 400 and its reason" in {
+      val cwdsDAO = mockito[MockCwdsDAO]
+      doThrow(
+        new ApiException(StatusCodes.BadRequest.intValue,
+                         "Bad Request",
+                         null,
+                         """{"message":"Manifest lists no PFB URLs.","status":400}"""
+        )
+      ).when(cwdsDAO).validateImportV1(any[AsyncImportRequest])(any[UserInfo])
+
+      val entityService = getEntityService(cwdsDAO = cwdsDAO)
+      val input = AsyncImportRequest(url = "https://example.com/manifest.json", filetype = "pfbmanifest")
+
+      ScalaFutures.whenReady(entityService.validateImport(input, dummyUserInfo("token")).failed) { actual =>
+        actual shouldBe a[FireCloudExceptionWithErrorReport]
+        val wrapped = actual.asInstanceOf[FireCloudExceptionWithErrorReport]
+        wrapped.errorReport.statusCode should contain(StatusCodes.BadRequest)
+        wrapped.errorReport.message shouldBe "Manifest lists no PFB URLs."
+      }
+    }
+
+    "should escalate cWDS's other errors" in {
+      val cwdsDAO = mockito[MockCwdsDAO]
+      doThrow(new ApiException(StatusCodes.ImATeapot.intValue, "cWDS unit test intentional error"))
+        .when(cwdsDAO)
+        .validateImportV1(any[AsyncImportRequest])(any[UserInfo])
+
+      val entityService = getEntityService(cwdsDAO = cwdsDAO)
+      val input = AsyncImportRequest(url = "https://example.com/manifest.json", filetype = "pfbmanifest")
+
+      ScalaFutures.whenReady(entityService.validateImport(input, dummyUserInfo("token")).failed) { actual =>
+        actual shouldBe a[FireCloudExceptionWithErrorReport]
+        val wrapped = actual.asInstanceOf[FireCloudExceptionWithErrorReport]
+        wrapped.errorReport.statusCode should contain(StatusCodes.ImATeapot)
+        wrapped.getMessage should include("cWDS unit test intentional error")
+      }
+    }
+
+    "should reject a request with no filetype" in {
+      val cwdsDAO = mockito[MockCwdsDAO]
+      val entityService = getEntityService(cwdsDAO = cwdsDAO)
+      val input = AsyncImportRequest(url = "https://example.com/manifest.json", filetype = "")
+
+      val thrown = intercept[FireCloudExceptionWithErrorReport] {
+        entityService.validateImport(input, dummyUserInfo("token"))
+      }
+      thrown.errorReport.statusCode should contain(StatusCodes.BadRequest)
+      verify(cwdsDAO, never()).validateImportV1(any[AsyncImportRequest])(any[UserInfo])
+    }
   }
 
   "EntityService.getJob" - {
