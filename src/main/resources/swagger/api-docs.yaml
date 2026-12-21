@@ -3472,6 +3472,79 @@ paths:
           description: Internal Error
           content: {}
       x-passthrough: false
+  /api/import/allowed-hosts:
+    get:
+      tags:
+        - Entities
+      summary: List the hosts accepted for data import with no extra workspace requirements
+      description: |
+        Passes through to cWDS (GET /import/v1/allowed-hosts). Hosts and S3 buckets are returned
+        in a simplified form for display; imports are always validated by cWDS against its full
+        configuration.
+      operationId: listImportAllowedHosts
+      responses:
+        200:
+          description: Allowed hosts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ImportUrlSource'
+        401:
+          description: Unauthorized
+          content: {}
+        500:
+          description: Internal Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorReport'
+      x-passthrough: true
+      x-passthrough-target: cwds
+  /api/import/sources:
+    get:
+      tags:
+        - Entities
+      summary: List the import source groups and their workspace requirements
+      description: |
+        Passes through to cWDS (GET /import/v1/sources). Hosts and S3 buckets are returned in a
+        simplified form for display; imports are always validated by cWDS against its full
+        configuration.
+      operationId: listImportSources
+      responses:
+        200:
+          description: Import source groups
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    urls:
+                      type: array
+                      items:
+                        $ref: '#/components/schemas/ImportUrlSource'
+                    requirePrivateWorkspace:
+                      type: boolean
+                    requireProtectedDataPolicy:
+                      type: boolean
+                    requiredAuthDomainGroups:
+                      type: array
+                      items:
+                        type: string
+        401:
+          description: Unauthorized
+          content: {}
+        500:
+          description: Internal Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorReport'
+      x-passthrough: true
+      x-passthrough-target: cwds
   /api/workspaces/{workspaceNamespace}/{workspaceName}/importJob:
     get:
       tags:
@@ -7381,6 +7454,23 @@ components:
             name:
               type: string
               description: the workspace name specified in the request
+    ImportUrlSource:
+      required:
+        - type
+      type: object
+      description: |
+        A host or S3 bucket accepted for data import. http: the host and its subdomains.
+        s3: the bucket in either S3 URL style; with allow_partial_match, bucket is a prefix.
+      properties:
+        type:
+          type: string
+          enum: [ http, s3 ]
+        host:
+          type: string
+        bucket:
+          type: string
+        allow_partial_match:
+          type: boolean
     ImportJobStatusResponse:
       required:
         - jobId

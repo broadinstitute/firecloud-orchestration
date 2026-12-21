@@ -10,8 +10,14 @@ trait PassthroughApiService extends Directives with StreamingPassthrough {
   private lazy val cromiam = FireCloudConfig.CromIAM.baseUrl
   private lazy val rawls = FireCloudConfig.Rawls.baseUrl
   private lazy val sam = FireCloudConfig.Sam.baseUrl
+  // a def (not a val) so tests can point the cWDS passthrough at a mock server
+  protected def cwdsBaseUrl: String = FireCloudConfig.Cwds.baseUrl
 
   val passthroughRoutes: Route = concat(
+    // cWDS: hosts and buckets accepted for data import (read-only, any signed-in user).
+    // Must come before the /api catch-all below, which would otherwise send them to Rawls.
+    (path("api" / "import" / "allowed-hosts") & get)(streamingPassthrough(s"$cwdsBaseUrl/import/v1/allowed-hosts")),
+    (path("api" / "import" / "sources") & get)(streamingPassthrough(s"$cwdsBaseUrl/import/v1/sources")),
     // Agora
     pathPrefix("api" / "configurations")(streamingPassthrough(s"$agora/api/v1/configurations")),
     pathPrefix("api" / "methods")(streamingPassthrough(s"$agora/api/v1/methods")),
